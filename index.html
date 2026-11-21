@@ -213,12 +213,34 @@ const CARE = {
   portulacaria: { light: 'Bright light, some direct sun', water: 'Soak, then let the soil dry out', tip: 'Drops leaves when over- or underwatered. Prune to shape it.', pet: 'ok' },
   zz: { light: 'Low to bright, indirect', water: 'Let the soil dry out almost completely', tip: 'It stores water in its rhizomes, so skipping a watering is safer than an extra one.', pet: 'bad' },
   euphorbia: { light: 'Bright light', water: 'Soak, then let the soil dry out completely', tip: 'The milky sap irritates skin and eyes. Wear gloves when handling or cutting.', pet: 'bad' },
+  philodendron: { light: 'Bright to medium, indirect', water: 'Water when the top 3–5 cm are dry', tip: 'Self-heading types like Xanadu prefer to dry out a little more than the climbing ones. Yellow lower leaves usually mean too much water.', pet: 'bad' },
+  dracaena: { light: 'Medium to bright, indirect', water: 'Let the top half of the soil dry out', tip: 'Brown tips usually come from fluoride and salts in tap water.', pet: 'bad' },
+  peperomia: { light: 'Medium to bright, indirect', water: 'Water when the soil is mostly dry', tip: 'Thick leaves store water, so a missed watering is safer than an extra one.', pet: 'ok' },
+  anthurium: { light: 'Bright, indirect', water: 'Water when the top 2–3 cm are dry', tip: 'Likes warmth and humidity. Cold drafts cause brown leaf edges.', pet: 'bad' },
+  aglaonema: { light: 'Low to medium, indirect', water: 'Water when the top 3–5 cm are dry', tip: 'One of the most forgiving plants for dim rooms.', pet: 'bad' },
+  spider: { light: 'Bright, indirect', water: 'Water when the top 2–3 cm are dry', tip: 'Brown tips often come from minerals in tap water.', pet: 'ok' },
+  aloe: { light: 'Bright light, some direct sun', water: 'Soak, then let the soil dry out completely', tip: 'Thin, curling leaves mean thirst; soft, mushy leaves mean too much water.', pet: 'bad' },
+  tradescantia: { light: 'Bright, indirect', water: 'Water when the top 2 cm are dry', tip: 'Pinch the tips to keep it full. The sap can irritate skin.', pet: 'bad' },
+  begonia: { light: 'Bright, indirect', water: 'Water when the top 2–3 cm are dry', tip: 'Water the soil, not the leaves, to avoid mildew.', pet: 'bad' },
+  pilea: { light: 'Bright, indirect', water: 'Water when the top 2–3 cm are dry', tip: 'Turn it now and then so it grows evenly toward the light.', pet: 'ok' },
+  ivy: { light: 'Bright to medium light', water: 'Water when the top 2–3 cm are dry', tip: 'Dry air invites spider mites.', pet: 'bad' },
+  bromeliad: { light: 'Bright, indirect', water: 'Keep a little water in the central cup and the soil lightly moist', tip: 'Empty and refill the cup now and then so it does not go stale.', pet: 'ok' },
   orchid: { light: 'Bright, indirect', water: 'Water when the roots turn silvery', tip: 'Never let it sit in water.', pet: 'ok' },
   fern: { light: 'Medium, indirect', water: 'Keep evenly moist', tip: 'Likes humidity. A bright bathroom suits it.', pet: 'ok' },
   succulent: { light: 'Bright light', water: 'Soak, then let the soil dry out completely', tip: 'Stretching toward the light means it wants more of it.', pet: 'var' },
   cactus: { light: 'Bright light, direct sun is fine', water: 'Soak, then let the soil dry out completely', tip: 'Water far less in winter.', pet: 'var' },
   herb: { light: 'A sunny window', water: 'Keep evenly moist', tip: 'Pick often to keep it bushy.', pet: 'var' }
 };
+const GROUPS = [
+  ['Aroids', ['philodendron', 'monstera', 'pothos', 'arrowhead', 'alocasia', 'anthurium', 'aglaonema', 'dieffenbachia', 'spathi', 'zz']],
+  ['Trees, palms & figs', ['ficus', 'dracaena', 'kentia', 'avocado']],
+  ['Prayer plants & ferns', ['calathea', 'fern']],
+  ['Succulents & cacti', ['succulent', 'cactus', 'jade', 'aloe', 'snake', 'euphorbia', 'portulacaria']],
+  ['Other houseplants', ['hoya', 'orchid', 'peperomia', 'pilea', 'spider', 'tradescantia', 'begonia', 'ivy', 'bromeliad']],
+  ['Herbs & other', ['herb', 'other']]
+];
+const speciesOptions = sel => { const used = new Set(GROUPS.flatMap(g => g[1])), opt = k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${SPECIES[k].e} ${SPECIES[k].n}</option>`;
+  return GROUPS.map(([g, ks], i) => `<optgroup label="${g}">${ks.filter(k => SPECIES[k]).map(opt).join('')}${i === GROUPS.length - 1 ? Object.keys(SPECIES).filter(k => !used.has(k)).map(opt).join('') : ''}</optgroup>`).join(''); };
 const PETS = { bad: ['Toxic to cats and dogs', 'bad'], ok: ['Non-toxic to cats and dogs', ''], var: ['Pet safety varies by species', ''] };
 function careCard(p) {
   const c = CARE[p.species]; if (!c) return '';
@@ -227,25 +249,37 @@ function careCard(p) {
     <span class="pet ${pet[1]}">${pet[0]}</span><p class="sub" style="margin:10px 0 0">General guidance, not veterinary advice.</p></div>`;
 }
 const SPECIES = {
-  pothos:        { n: 'Pothos',               e: '🌿', water: S(6, 6, 8, 9) },
+  pothos:        { n: 'Pothos (Epipremnum)',               e: '🌿', water: S(6, 6, 8, 9) },
   monstera:      { n: 'Monstera',           e: '🌱', water: S(8, 8, 12, 17) },
-  ficus:         { n: 'Rubber plant / Ficus',              e: '🌳', water: S(7, 7, 10, 12) },
-  snake:         { n: 'Snake Plant',      e: '🐍', water: S(18, 17, 25, 40) },
-  spathi:        { n: 'Peace Lily',       e: '🤍', water: S(6, 5, 7, 9) },
+  ficus:         { n: 'Ficus (rubber, fiddle leaf)',              e: '🌳', water: S(7, 7, 10, 12) },
+  snake:         { n: 'Snake plant (Sansevieria)',      e: '🐍', water: S(18, 17, 25, 40) },
+  spathi:        { n: 'Peace lily (Spathiphyllum)',       e: '🤍', water: S(6, 5, 7, 9) },
   alocasia:      { n: 'Alocasia',           e: '🍃', water: S(7, 7, 10, 14) },
-  arrowhead:     { n: 'Arrowhead (Syngonium)',        e: '🌿', water: S(7, 7, 10, 12) },
-  calathea:      { n: 'Calathea',             e: '🍂', water: S(6, 5, 8, 12) },
-  kentia:        { n: 'Kentia palm',           e: '🌴', water: S(8, 7, 10, 14) },
+  arrowhead:     { n: 'Syngonium (Arrowhead)',        e: '🌿', water: S(7, 7, 10, 12) },
+  calathea:      { n: 'Calathea & Maranta',             e: '🍂', water: S(6, 5, 8, 12) },
+  kentia:        { n: 'Palm (Kentia, Areca)',           e: '🌴', water: S(8, 7, 10, 14) },
   hoya:          { n: 'Hoya',                  e: '🪻', water: S(8, 7, 10, 14) },
   dieffenbachia: { n: 'Dieffenbachia',                     e: '🌿', water: S(8, 7, 10, 12) },
   avocado:       { n: 'Avocado',                       e: '🥑', water: S(8, 7, 10, 12) },
-  jade:          { n: 'Jade Plant',               e: '🌿', water: S(18, 16, 21, 30) },
-  portulacaria:  { n: 'Elephant Bush',   e: '🌳', water: S(16, 16, 21, 30) },
-  zz:            { n: 'ZZ Plant',               e: '🌿', water: S(18, 16, 24, 32) },
-  euphorbia:     { n: 'Candelabra spurge',        e: '🌵', water: S(21, 18, 28, 35) },
+  jade:          { n: 'Crassula (Jade plant)',               e: '🌿', water: S(18, 16, 21, 30) },
+  portulacaria:  { n: 'Portulacaria (Elephant bush)',   e: '🌳', water: S(16, 16, 21, 30) },
+  zz:            { n: 'ZZ plant (Zamioculcas)',               e: '🌿', water: S(18, 16, 24, 32) },
+  euphorbia:     { n: 'Euphorbia (spurge)',        e: '🌵', water: S(21, 18, 28, 35) },
+  philodendron: { n: 'Philodendron (Xanadu, Brasil, Heartleaf…)', e: '🌿', water: S(7, 6, 8, 12) },
+  dracaena: { n: 'Dracaena (dragon tree, corn plant)', e: '🌴', water: S(10, 8, 12, 18) },
+  peperomia: { n: 'Peperomia', e: '🍀', water: S(10, 8, 12, 18) },
+  anthurium: { n: 'Anthurium', e: '🌺', water: S(7, 6, 8, 12) },
+  aglaonema: { n: 'Aglaonema (Chinese evergreen)', e: '🌿', water: S(8, 7, 10, 15) },
+  spider: { n: 'Spider plant (Chlorophytum)', e: '🌿', water: S(7, 5, 8, 12) },
+  aloe: { n: 'Aloe', e: '🌿', water: S(18, 14, 21, 30) },
+  tradescantia: { n: 'Tradescantia (Wandering jew)', e: '🍃', water: S(6, 5, 7, 10) },
+  begonia: { n: 'Begonia', e: '🌺', water: S(7, 6, 8, 12) },
+  pilea: { n: 'Pilea', e: '🪙', water: S(8, 6, 9, 14) },
+  ivy: { n: 'Ivy (Hedera)', e: '🍃', water: S(7, 5, 8, 12) },
+  bromeliad: { n: 'Bromeliad', e: '🍍', water: S(7, 6, 9, 14) },
   orchid:        { n: 'Orchid',                         e: '🌸', water: S(7, 6, 8, 10) },
   fern:          { n: 'Fern',                          e: '🍃', water: S(4, 3, 4, 6) },
-  succulent:     { n: 'Succulent',                      e: '🪷', water: S(14, 10, 14, 21) },
+  succulent:     { n: 'Succulent (Echeveria, Haworthia…)',                      e: '🪷', water: S(14, 10, 14, 21) },
   cactus:        { n: 'Cactus',                        e: '🌵', water: S(21, 14, 21, 35) },
   herb:          { n: 'Herbs',                   e: '🌿', water: S(3, 2, 3, 5) },
   other:         { n: 'Other',                          e: '🪴', water: S(7, 5, 7, 10) }
@@ -340,8 +374,8 @@ function when(due) {
 }
 
 /* ---------- storage ---------- */
-const VERSION = '2026-11-17.d';
-const BUILD = '17/11/2026 14:55'; // update on every deploy
+const VERSION = '2026-11-21.a';
+const BUILD = '21/11/2026 23:22'; // update on every deploy
 const KEY = 'plants_v1';
 let DB = { v: 1, plants: [], log: [] };
 try { const raw = localStorage.getItem(KEY); if (raw) DB = JSON.parse(raw); } catch (e) {}
@@ -493,7 +527,7 @@ function vForm() {
   <label>Name<input id="f-name" value="${esc(p?.name || '')}" placeholder="e.g. Living room pothos"></label>
   <div style="margin:14px 0 6px;font-size:13px;font-weight:500;color:var(--muted)">Where</div>
   <div class="seg" style="margin:0 0 4px">${Object.entries(PLACES).map(([k, v]) => `<button type="button" class="${formPlace === k ? 'on' : ''}" data-act="formplace" data-v="${k}">${v}</button>`).join('')}</div>
-  <label>Plant type<select id="f-species">${Object.entries(SPECIES).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v.e} ${v.n}</option>`).join('')}</select></label>
+  <label>Plant type (group)<select id="f-species">${speciesOptions(sel)}</select></label>
   <label>Location<input id="f-loc" list="locs" value="${esc(p?.location || '')}" placeholder="Living Room, Kitchen..."><datalist id="locs">${locs.map(l => `<option value="${esc(l)}">`).join('')}</datalist></label>
   <div class="card" style="margin-top:12px"><b>Pot &amp; growing conditions</b><div class="sub">All of these adjust the recommended watering frequency</div>
     <label>Sun<select id="f-light">${opt(LIGHT, o.light)}</select></label>
