@@ -49,7 +49,7 @@ label{display:block;font-size:13px;font-weight:500;color:var(--muted);margin:14p
 label>input,label>select,label>textarea{margin-top:5px;font-size:16px;color:var(--text)}
 .ti{width:1.15em;height:1.15em;vertical-align:-.2em;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .topbar{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.topbar h1{flex:1;margin:0;font-size:26px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar h1{flex:1;margin:0;font-size:24px;min-width:0;overflow-wrap:anywhere}
 .icon-btn{width:44px;height:44px;border-radius:14px;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center;flex:none}
 .icon-btn .ti{width:20px;height:20px}
 .card{background:var(--card);border-radius:22px;box-shadow:var(--shadow);padding:16px;margin-bottom:12px}
@@ -76,7 +76,7 @@ label>input,label>select,label>textarea{margin-top:5px;font-size:16px;color:var(
 .pcard{background:var(--card);border-radius:22px;box-shadow:var(--shadow);overflow:hidden;text-align:start;display:block;width:100%}
 .pcard .pic{width:100%;aspect-ratio:1;object-fit:cover;background:var(--green-soft);display:grid;place-items:center;font-size:48px}
 .pcard .meta{padding:10px 12px 12px}
-.pcard b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcard b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-weight:600;line-height:1.25}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px}
 .chip{padding:8px 14px;border-radius:12px;background:var(--card);box-shadow:var(--shadow);font-size:14px;font-weight:500}
 .chip.on{background:var(--green);color:var(--on-green)}
@@ -87,7 +87,7 @@ nav button .ti{width:23px;height:23px}
 nav button.on{color:var(--green-d);background:var(--green-soft)}
 .hero{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:24px;background:var(--green-soft);display:grid;place-items:center;font-size:72px;margin-bottom:12px;box-shadow:var(--shadow)}
 .photo-pick{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;aspect-ratio:16/10;border-radius:24px;background:var(--green-soft);color:var(--green-d);overflow:hidden;font-weight:600;margin:0}
-.photo-pick img{width:100%;height:100%;object-fit:cover}
+.photo-pick{position:relative}.photo-pick img{width:100%;height:100%;object-fit:cover}.photo-pick span{position:absolute;bottom:10px;inset-inline-end:10px;display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:12px;background:var(--card);font-size:13px}
 .task-head{display:flex;align-items:center;gap:10px}
 .task-head b{flex:1;font:600 17px var(--font-d)}
 .task-btns{display:flex;gap:8px;margin-top:12px}
@@ -101,7 +101,7 @@ nav button.on{color:var(--green-d);background:var(--green-soft)}
 .panel{position:absolute;bottom:0;inset-inline:0;max-width:520px;margin:0 auto;background:var(--card);border-radius:28px 28px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));animation:sheet .28s var(--ease) both}
 .panel h3{margin:0 0 4px;font:600 20px var(--font-d);letter-spacing:-.02em}
 .btnrow{display:flex;gap:8px;margin:12px 0}
-.btnrow .secondary{flex:1}
+.btnrow .secondary{flex:1}.btnrow input{flex:1;min-width:0}
 #toast{position:fixed;bottom:calc(100px + env(safe-area-inset-bottom));inset-inline:20px;max-width:480px;margin:0 auto;background:#1f2a24;color:#f1f4ef;border-radius:16px;padding:13px 16px;display:flex;justify-content:space-between;align-items:center;z-index:30;gap:12px;box-shadow:0 12px 28px -10px rgba(0,0,0,.5);animation:sheet .25s var(--ease) both}
 #toast[hidden]{display:none}
 #toast button{color:#9fd8b3;font-weight:700}
@@ -379,8 +379,8 @@ function when(due) {
 }
 
 /* ---------- storage ---------- */
-const VERSION = '2026-12-24.b';
-const BUILD = '25/12/2026 01:29'; // update on every deploy
+const VERSION = '2026-12-25.a';
+const BUILD = '25/12/2026 01:50'; // update on every deploy
 const KEY = 'plants_v1';
 let DB = { v: 1, plants: [], log: [] };
 try { const raw = localStorage.getItem(KEY); if (raw) DB = JSON.parse(raw); } catch (e) {}
@@ -432,7 +432,7 @@ const roomKey = p => placeOf(p) === 'office' ? `Office · ${p.location || 'Offic
 function placeBar() {
   if (!DB.plants.some(p => placeOf(p) === 'office')) { if (UI.place && UI.place !== 'all') { UI.place = 'all'; saveUI(); } return ''; }
   const cur = UI.place || 'all';
-  return `<div class="chips" style="margin-top:0">${[['all', 'All'], ...Object.entries(PLACES)].map(([k, v]) => `<button class="chip ${cur === k ? 'on' : ''}" data-act="place" data-v="${k}">${v}</button>`).join('')}</div>`;
+  return `<div class="chips" style="margin-top:0">${[['all', 'All places'], ...Object.entries(PLACES)].map(([k, v]) => `<button class="chip ${cur === k ? 'on' : ''}" data-act="place" data-v="${k}">${v}</button>`).join('')}</div>`;
 }
 const saveUI = () => { try { localStorage.setItem('plants_ui', JSON.stringify(UI)); } catch (e) {} };
 { // migrate Hebrew names from the earlier Hebrew build
@@ -471,6 +471,8 @@ function cleanBackup(data) {
   return data;
 }
 
+const photoLabel = src => src && src !== IDB ? `<img src="${src}" alt=""><span>${svg('camera')} Change photo</span>` : svg('camera') + ' Add photo';
+
 /* ---------- state / render ---------- */
 let view = { name: 'today' };
 let lpTimer = null, lpFired = false, lpSheetAt = 0, lpPos = null;
@@ -478,13 +480,17 @@ let todayTab = 'today', sheetCtx = null, formPhoto = null, lastUndo = null, toas
 
 let enter = false;
 function go(v) { view = v; enter = true; render(); scrollTo(0, 0); }
+let formStart = '';
+const formState = () => JSON.stringify([...document.querySelectorAll('#app input:not([type=file]), #app select')].map(e => e.type === 'checkbox' ? e.checked : e.value).concat(formPlace, formPhoto));
 function render() {
   const top = ['today', 'plants', 'settings'].includes(view.name);
   $('#nav').hidden = !top;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === view.name));
   const fn = { today: vToday, plants: vPlants, settings: vSettings, plant: vPlant, form: vForm }[view.name];
   $('#app').classList.toggle('enter', enter); enter = false;
+  const fresh = view.name === 'form' && !$('#f-name');
   $('#app').innerHTML = fn() + (top ? `<div class="build">Last updated ${BUILD} (Israel time) · v${VERSION}</div>` : '');
+  if (fresh) formStart = formState();
 }
 const thumb = (p, cls = 'thumb') => p.photo && p.photo !== IDB ? `<img class="${cls}" src="${p.photo}" alt="">` : `<span class="${cls}">${(SPECIES[p.species] || SPECIES.other).e}</span>`;
 
@@ -496,9 +502,9 @@ function vToday() {
   items.forEach(x => { if (x.k === 'water' && x.w.d <= 0 && feedNow.has(x.p.id)) x.feed = true; });
   const merged = x => x.k === 'fertilize' && x.i.feed && items.some(y => y.p.id === x.p.id && y.k === 'water' && y.feed);
   const late = items.filter(x => x.w.d < 0 && !merged(x)), now = items.filter(x => x.w.d === 0 && !merged(x)), soon = items.filter(x => x.w.d > 0 && x.w.d <= 30);
-  const row = (x, snz = true) => `<div class="row ${x.w.late ? 'late' : ''}">
+  const row = (x, snz = true, showWhen = true) => `<div class="row ${x.w.late ? 'late' : ''}">
     <button class="info-btn" data-act="open" data-p="${x.p.id}" style="display:contents">${thumb(x.p)}
-      <div class="info"><b><bdi>${esc(x.p.name)}</bdi>${placeOf(x.p) === 'office' && (UI.place || 'all') === 'all' ? '<span class="tag">Office</span>' : ''}</b><span class="sub">${x.feed ? svg('water') + ' Watering + fertilizing' : TASKS[x.k].i + ' ' + (x.k === 'fertilize' && x.i.feed ? 'Fertilizing · with a watering' : TASKS[x.k].l)}</span><span class="sub ${x.w.late ? 'late' : ''}" style="display:block">${x.w.txt}</span></div></button>
+      <div class="info"><b><bdi>${esc(x.p.name)}</bdi>${placeOf(x.p) === 'office' && (UI.place || 'all') === 'all' ? '<span class="tag">Office</span>' : ''}</b><span class="sub">${x.feed ? svg('water') + ' Watering + fertilizing' : TASKS[x.k].i + ' ' + (x.k === 'fertilize' && x.i.feed ? 'Fertilizing · with a watering' : TASKS[x.k].l)}</span>${showWhen ? `<span class="sub ${x.w.late ? 'late' : ''}" style="display:block">${x.w.txt}</span>` : ''}</div></button>
     ${snz ? `<button class="snz" data-act="snooze" data-p="${x.p.id}" data-k="${x.k}" aria-label="Snooze">${svg('clock')}</button>` : ''}
     <button class="ok" data-act="${x.feed ? 'donefeed' : 'done'}" data-p="${x.p.id}" data-k="${x.k}" aria-label="Done">${svg('check')}</button></div>`;
   let h = `<h1>Today</h1><div class="sub" style="margin:-10px 0 12px">${SEASONS[season()]} · ${shortDate(today())}</div>${placeBar()}`;
@@ -507,7 +513,7 @@ function vToday() {
   const todayTxt = now.length ? Object.entries(byTask).map(([k, n]) => `${TASKS[k].l} ×${n}`).join(', ') : 'Nothing';
   h += reviewCard();
   h += backupNudge();
-  h += `<div class="tiles"><div class="tile ok-t">${svg('check')}<div><small>Due today</small><b>${todayTxt}</b></div></div>
+  if (now.length || late.length) h += `<div class="tiles"><div class="tile ok-t">${svg('check')}<div><small>Due today</small><b>${todayTxt}</b></div></div>
     <button class="tile late-t" data-act="tab2" data-v="today">${svg('clock')}<div><b>${late.length}</b><small>Overdue</small></div></button></div>`;
   h += `<div class="segrow"><div class="seg"><button class="${todayTab === 'today' ? 'on' : ''}" data-act="tab2" data-v="today">Today</button><button class="${todayTab === 'upcoming' ? 'on' : ''}" data-act="tab2" data-v="upcoming">Upcoming</button></div>${todayTab === 'today' ? `<button class="chip ${UI.group ? 'on' : ''}" data-act="togroup">By room</button>` : ''}</div>`;
   if (todayTab === 'today') {
@@ -523,7 +529,7 @@ function vToday() {
   else {
     const groups = {}; soon.forEach(x => (groups[x.i.due] = groups[x.i.due] || []).push(x));
     h += Object.keys(groups).sort().map(d => { const g = groups[d], w = when(d);
-      return `<div class="card"><div class="task-head"><b style="font-size:17px">${w.txt}</b><span class="sub">${shortDate(d)}</span><span class="chip">${g.length === 1 ? '1 task' : g.length + ' tasks'}</span></div><div style="margin-top:8px">${g.map(x => row(x, false)).join('')}</div></div>`; }).join('');
+      return `<div class="card"><div class="task-head"><b style="font-size:17px">${w.txt}</b><span class="sub">${shortDate(d)}</span></div><div style="margin-top:8px">${g.map(x => row(x, false, false)).join('')}</div></div>`; }).join('');
   }
   return h + tipCard();
 }
@@ -531,10 +537,11 @@ function vToday() {
 function vPlants() {
   const pool = DB.plants.filter(placeOK), locs = [...new Set(pool.map(p => p.location).filter(Boolean))];
   if (locFilter && !locs.includes(locFilter)) locFilter = '';
-  const list = pool.filter(p => !locFilter || p.location === locFilter);
+  const nextDue = p => Object.keys(p.tasks).map(k => info(p, k).due).filter(Boolean).sort()[0] || '9999';
+  const list = pool.filter(p => !locFilter || p.location === locFilter).sort((a, b) => nextDue(a).localeCompare(nextDue(b)) || a.name.localeCompare(b.name));
   let h = `<h1>Plants</h1>${placeBar()}`;
   if (DB.plants.length > 6) h += `<input id="q" class="search" type="search" placeholder="Search plants" aria-label="Search plants">`;
-  if (locs.length > 1) h += `<div class="chips"><button class="chip ${locFilter ? '' : 'on'}" data-act="loc" data-v="">All</button>${locs.map(l => `<button class="chip ${locFilter === l ? 'on' : ''}" data-act="loc" data-v="${esc(l)}">${esc(l)}</button>`).join('')}</div>`;
+  if (locs.length > 1) h += `<div class="chips"><button class="chip ${locFilter ? '' : 'on'}" data-act="loc" data-v="">All rooms</button>${locs.map(l => `<button class="chip ${locFilter === l ? 'on' : ''}" data-act="loc" data-v="${esc(l)}">${esc(l)}</button>`).join('')}</div>`;
   if (!list.length) h += `<div class="empty"><div class="art">${svg('plant')}</div><p><b>No plants yet</b><br>Tap + to add your first plant.</p></div>`;
   h += `<div class="grid">` + list.map(p => {
     const dues = Object.keys(p.tasks).map(k => info(p, k).due).filter(Boolean).sort();
@@ -573,7 +580,7 @@ function vPlant() {
       ${k === 'water' && !i.manual && factors(p).length ? `<div class="sub" style="margin-top:2px">Base ${baseRec(p, k)} days${factors(p).map(([l, m]) => ` · ${l} ×${m}`).join('')} → ${i.rec}</div>` : ''}
       ${w ? `<div class="sub ${w.late ? 'late' : ''}" style="margin-top:2px">Next: ${w.txt} (${shortDate(i.due)})${i.dueRaw !== i.due ? ` · office closed on ${parse(i.dueRaw).toLocaleDateString('en-GB', { weekday: 'long' })}` : ''}</div>` : ''}
       ${sugHtml(p, k)}
-      <div class="task-btns">${i.due ? `<button class="secondary" data-act="snooze" data-p="${p.id}" data-k="${k}">${svg('clock')} Snooze</button>` : ''}<button class="primary" style="margin:0;padding:9px" data-act="${k === 'water' && feedPending(p) ? 'donefeed' : 'done'}" data-p="${p.id}" data-k="${k}">${svg('check')} ${k === 'water' && feedPending(p) ? 'Water + fertilize' : T.d}</button></div>${k === 'water' && feedPending(p) ? `<div class="sub" style="text-align:center;margin-top:10px"><button data-act="done" data-p="${p.id}" data-k="water" style="text-decoration:underline">Water only</button></div>` : ''}</div>`;
+      <div class="task-btns">${i.due ? `<button class="secondary" data-act="snooze" data-p="${p.id}" data-k="${k}">${svg('clock')} Snooze</button>` : ''}<button class="${i.due ? 'primary' : 'secondary'}" style="margin:0;padding:9px" data-act="${k === 'water' && feedPending(p) ? 'donefeed' : 'done'}" data-p="${p.id}" data-k="${k}">${svg('check')} ${k === 'water' && feedPending(p) ? 'Water + fertilize' : T.d}</button></div>${k === 'water' && feedPending(p) ? `<div class="sub" style="text-align:center;margin-top:10px"><button data-act="done" data-p="${p.id}" data-k="water" style="text-decoration:underline">Water only</button></div>` : ''}</div>`;
   });
   h += careCard(p);
   const missing = Object.keys(TASKS).filter(k => !p.tasks[k]);
@@ -590,7 +597,7 @@ function vForm() {
   const opt = (m, cur) => Object.entries(m).map(([k, v]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${v[0]}</option>`).join('');
   const locs = [...new Set([...LOCATIONS, ...DB.plants.map(x => x.location).filter(Boolean)])];
   return `<div class="topbar"><button class="icon-btn" data-act="back" aria-label="Back">${svg('back')}</button><h1>${p ? 'Edit plant' : 'New plant'}</h1></div>
-  <label class="photo-pick" for="photo" id="photolbl">${formPhoto && formPhoto !== IDB ? `<img src="${formPhoto}" alt="">` : svg('camera') + ' Add photo'}</label>
+  <label class="photo-pick" for="photo" id="photolbl">${photoLabel(formPhoto)}</label>
   <input type="file" id="photo" accept="image/*" hidden>
   <label>Name<input id="f-name" value="${esc(p?.name || '')}" placeholder="e.g. Living room pothos"></label>
   <div style="margin:14px 0 6px;font-size:13px;font-weight:500;color:var(--muted)">Where</div>
@@ -611,23 +618,22 @@ function vForm() {
 
 function vSettings() {
   return `<h1>Settings</h1>
+  <div class="card"><b>Backup</b><p class="sub">Your plants and history live only on this phone. Export a backup now and then so you can restore them if you switch phones or clear your browser.</p>
+    <div class="btnrow"><button class="secondary" data-act="exportall">Export backup</button><button class="secondary" data-act="importall">Restore from backup</button></div></div>
   ${statsCard()}
   ${houseMult() !== 1 ? `<div class="card"><b>Global watering factor</b><p class="sub">All watering schedules are stretched ×${houseMult()}. Reset it to go back to per-plant schedules only.</p><button class="secondary" data-act="housereset" style="width:100%">Reset to standard pace</button></div>` : ''}
   <div class="card"><b>Care log</b><p class="sub">The app records every watering and snooze (${DB.log.length} so far) so the schedule can be improved. After a few weeks, export it and share it for suggestions.</p>
     <button class="secondary" data-act="exportlog" style="width:100%">Export log</button></div>
-  ${+today().slice(5, 7) >= 11 ? (() => { const f = feedState(), n = DB.plants.filter(p => feedEligible(p, f) && feedInfo(p, f)).length;
+  ${+today().slice(5, 7) >= 11 && today() <= feedState().end ? (() => { const f = feedState(), n = DB.plants.filter(p => feedEligible(p, f) && feedInfo(p, f)).length;
     return `<div class="card"><b>Last feed before winter</b><p class="sub">Fertilizing is paused for winter, with one exception: a final feed between ${shortDate(f.start)} and ${shortDate(f.end)}, always together with a watering. ${f.on ? `${n} ${n === 1 ? 'plant is' : 'plants are'} scheduled.` : 'It is turned off.'}</p>
     <div class="btnrow"><button class="secondary" data-act="feedplants">Choose plants</button><button class="secondary" data-act="feedtoggle">${f.on ? 'Turn off' : 'Turn on'}</button></div>
-    <div class="btnrow"><input type="date" id="feed-start" value="${f.start}"><input type="date" id="feed-end" value="${f.end}"></div></div>`; })() : ''}
+    <div class="btnrow"><input type="date" id="feed-start" value="${f.start}"><input type="date" id="feed-end" value="${f.end}" min="${today()}"></div></div>`; })() : ''}
   <div class="card"><b>Calendar</b><p class="sub">Download your care schedule for the next 60 days and open the file to add it to your calendar. It's a snapshot, so export again after big changes.</p>
     <button class="secondary" data-act="exportics" style="width:100%">Export to calendar</button></div>
   ${(rooms => rooms.length ? `<div class="card"><b>Rooms</b><p class="sub">Leave everything on "Normal" unless a room is clearly different (a hot sunny room, a humid bathroom, near a heater). It slightly adjusts watering.</p>${rooms.map(r => `<div class="room"><b><bdi>${esc(r)}</bdi></b><select class="room-sel" data-room="${esc(r)}">${Object.entries(CLIM).map(([k, v]) => `<option value="${k}" ${((DB.rooms || {})[r] || {}).c === k || (!((DB.rooms || {})[r] || {}).c && k === 'n') ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></div>`).join('')}</div>` : '')([...new Set(DB.plants.map(climKey).filter(Boolean))])}
-  <div class="card"><b>Backup</b><p class="sub">Your plants and history live only on this phone. Export a backup now and then so you can restore them if you switch phones or clear your browser.</p>
-    <div class="btnrow"><button class="secondary" data-act="exportall">Export backup</button><button class="secondary" data-act="importall">Restore from backup</button></div></div>
-  <div class="card"><b>Season: ${SEASONS[season()]}</b><p class="sub">Recommended schedules follow the season automatically. You can set your own schedule for any plant.</p></div>
   <div class="card"><b>App version</b><p class="sub">${VERSION}. If something looks out of date, reload the latest version. Your plants and history are kept.</p>
     <button class="secondary" data-act="reload" style="width:100%">Reload latest version</button></div>
-  <div class="card"><b>Install on your phone</b><p class="sub">iPhone: Share → "Add to Home Screen". Android: browser menu → "Install app".</p></div>`;
+  ${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '' : `<div class="card"><b>Install on your phone</b><p class="sub">iPhone: Share → "Add to Home Screen". Android: browser menu → "Install app".</p></div>`}`;
 }
 
 /* ---------- sheets / toast ---------- */
@@ -831,7 +837,10 @@ document.addEventListener('click', async e => {
   if (a === 'tab') go({ name: d.v });
   else if (a === 'tab2') { todayTab = d.v; render(); }
   else if (a === 'open') go({ name: 'plant', id: d.p, from: view.name });
-  else if (a === 'back') go(view.name === 'form' && view.id !== 'new' ? { name: 'plant', id: view.id } : { name: view.from || 'plants' });
+  else if (a === 'back') {
+    if (view.name === 'form' && formState() !== formStart && !await ask({ title: 'Discard changes?', body: 'What you changed here isn\'t saved yet.', ok: 'Discard', cancel: 'Keep editing', danger: true })) return;
+    go(view.name === 'form' && view.id !== 'new' ? { name: 'plant', id: view.id } : { name: view.from || 'plants' });
+  }
   else if (a === 'place') { UI.place = d.v; saveUI(); locFilter = ''; render(); }
   else if (a === 'formplace') { formPlace = d.v; document.querySelectorAll('[data-act=formplace]').forEach(b => b.classList.toggle('on', b.dataset.v === formPlace)); }
   else if (a === 'new') { formPlace = UI.place === 'office' ? 'office' : 'home'; formPhoto = null; go({ name: 'form', id: 'new', from: view.name }); }
@@ -840,12 +849,10 @@ document.addEventListener('click', async e => {
   else if (a === 'done') doDone(d.p, d.k);
   else if (a === 'snooze') {
     const p = plant(d.p); sheetCtx = { pid: d.p, k: d.k, reason: null };
-    const mn = [2, 4, 7][Math.min(p.tasks[d.k].snoozes || 0, 2)]; // each repeat waits longer, so fewer taps
     openSheet(`<h3>Snooze ${TASKS[d.k].l.toLowerCase()}?</h3><div class="sub"><bdi>${esc(p.name)}</bdi> · Why? (optional) Then choose for how long.</div>
       ${placeOf(p) === 'office' ? (() => { const od = nextOfficeDay(), n = diff(today(), od); return `<button class="primary" style="margin:12px 0 4px" data-act="officesnooze" data-n="${n}">${svg('clock')} Not in the office · until ${n === 1 ? 'tomorrow' : parse(od).toLocaleDateString('en-GB', { weekday: 'long' })}</button>`; })() : ''}
-      <button class="primary" style="margin:12px 0 4px" data-act="moist2" data-n="${mn}">${svg('water')} Soil still moist · check in ${mn} days</button>
       <div class="chips">${REASONS.map(r => `<button class="chip" data-act="reason" data-v="${r}">${r}</button>`).join('')}</div>
-      <div class="btnrow"><button class="secondary" data-act="snoozego" data-n="1">1 day</button><button class="secondary" data-act="snoozego" data-n="2">2 days</button></div>
+      <div class="btnrow">${[1, 2, 4, 7].map(n => `<button class="secondary" data-act="snoozego" data-n="${n}">${days(n)}</button>`).join('')}</div>
       <div class="btnrow"><input type="number" id="custom-n" min="1" max="90" inputmode="numeric" placeholder="Other (days)"><button class="secondary" data-act="snoozego" data-n="custom">Snooze</button></div>`);
   }
   else if (a === 'reason') { sheetCtx.reason = sheetCtx.reason === d.v ? null : d.v; document.querySelectorAll('.panel .chip').forEach(c => c.classList.toggle('on', c.dataset.v === sheetCtx.reason)); }
@@ -964,7 +971,6 @@ document.addEventListener('click', async e => {
       <button class="primary" style="margin-top:6px" data-act="feedsave">${svg('check')} Save</button>`);
   }
   else if (a === 'feedsave') { const f = feedState(); document.querySelectorAll('.chk input[data-id]').forEach(c => { f.sel[c.dataset.id] = c.checked; }); save(); closeSheet(); render(); }
-  else if (a === 'moist2') { sheetCtx.reason = MOIST; doSnooze(+d.n || 2); }
   else if (a === 'exportall') { if (await shareJSON(`plants-backup-${today()}.json`, DB)) { DB.meta.lastBackup = today(); save(); render(); } }
   else if (a === 'nudgelater') { DB.meta.nudgeUntil = addDays(today(), 7); save(); render(); }
   else if (a === 'exportics') shareFile(`plants-care-${today()}.ics`, icsText(), 'text/calendar');
@@ -995,7 +1001,7 @@ document.addEventListener('change', async e => {
     addLog({ type: 'room', location: r, from, to: el.value, date: today() }); save(); render();
   } else if (el.id === 'photo' && el.files[0]) {
     formPhoto = await resizePhoto(el.files[0]);
-    $('#photolbl').innerHTML = formPhoto ? `<img src="${formPhoto}" alt="">` : svg('camera') + ' Add photo';
+    $('#photolbl').innerHTML = photoLabel(formPhoto);
   } else if (el.id === 'notes') {
     const p = plant(el.dataset.p); if (p) { p.notes = el.value; save(); }
   } else if (el.id === 'importfile' && el.files[0]) {
