@@ -312,7 +312,7 @@ const vpd = (t, rh) => svp(t) * (1 - rh / 100);
 const SEASON_T = { spring: 23, summer: 26, autumn: 23, winter: 20 };
 const CLIM = { c: ['Cooler than usual', -3, 50], n: ['Normal', 0, 50], w: ['Warmer than usual', 3, 50], h: ['Hot and dry', 5, 35], u: ['Humid', 0, 70] };
 function climate(p) {
-  const r = (DB.rooms || {})[p.location] || {}, base = SEASON_T[season()];
+  const r = (DB.rooms || {})[climKey(p)] || {}, base = SEASON_T[season()];
   const [label, dt, rh] = CLIM[r.c] || (r.t != null || r.rh != null ? ['Custom', (r.t ?? base) - base, r.rh ?? 50] : CLIM.n);
   return { label, mult: Math.min(2, Math.max(.5, vpd(base, 50) / vpd(base + dt, Math.min(rh, 90)))) };
 }
@@ -379,15 +379,43 @@ function when(due) {
 }
 
 /* ---------- storage ---------- */
-const VERSION = '2026-12-24.a';
-const BUILD = '25/12/2026 01:26'; // update on every deploy
+const VERSION = '2026-12-24.b';
+const BUILD = '25/12/2026 01:29'; // update on every deploy
 const KEY = 'plants_v1';
 let DB = { v: 1, plants: [], log: [] };
 try { const raw = localStorage.getItem(KEY); if (raw) DB = JSON.parse(raw); } catch (e) {}
-function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(DB)); }
-  catch (e) { notice('Couldn\'t save', 'Your phone\'s storage may be full. Export a backup, then try smaller photos.'); }
+// Photos live in IndexedDB (localStorage is only ~5MB). In memory p.photo is always the image itself; on disk it
+// becomes the marker 'idb', but only after IndexedDB confirmed the write, so a failure never loses a photo.
+const IDB = 'idb', stored = new Map(), writing = new Map();
+let idbOpen = null;
+const photoDB = () => idbOpen || (idbOpen = new Promise((res, rej) => {
+  const q = indexedDB.open('plants', 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('photos');
+  q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
+}));
+const photoTx = async (mode, fn) => { const db = await photoDB(); return new Promise((res, rej) => {
+  const tx = db.transaction('photos', mode), q = fn(tx.objectStore('photos'));
+  tx.oncomplete = () => res(q.result); tx.onerror = tx.onabort = () => rej(tx.error);
+}); };
+function persist() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ ...DB, plants: DB.plants.map(p => p.photo && stored.get(p.id) === p.photo ? { ...p, photo: IDB } : p) }));
+    return true;
+  } catch (e) { return false; }
 }
+const saveFailed = () => notice('Couldn\'t save', 'Your phone\'s storage may be full. Export a backup, then try smaller photos.');
+function save() {
+  const ok = persist();
+  const todo = DB.plants.filter(p => p.photo && p.photo !== IDB && stored.get(p.id) !== p.photo && writing.get(p.id) !== p.photo);
+  todo.forEach(p => {
+    const { id, photo } = p; writing.set(id, photo);
+    photoTx('readwrite', s => s.put(photo, id)).then(() => { stored.set(id, photo); if (!persist()) saveFailed(); })
+      .catch(() => { if (!ok) saveFailed(); }).finally(() => writing.delete(id));
+  });
+  if (!ok && !todo.length) saveFailed();
+}
+const loadPhotos = () => Promise.all(DB.plants.filter(p => p.photo === IDB).map(p =>
+  photoTx('readonly', s => s.get(p.id)).then(v => { if (v) { p.photo = v; stored.set(p.id, v); } }).catch(() => {})));
 function addLog(o) { DB.log.push({ t: new Date().toISOString(), season: season(), ...o }); }
 const plant = id => DB.plants.find(p => p.id === id);
 try { navigator.storage?.persist?.(); } catch (e) {}
@@ -397,6 +425,8 @@ const UI = (() => { try { return JSON.parse(localStorage.getItem('plants_ui')) |
 const PLACES = { home: 'Home', office: 'Office' };
 const placeOf = p => (p.place === 'office' ? 'office' : 'home');
 const placeOK = p => !UI.place || UI.place === 'all' || placeOf(p) === UI.place;
+const roomName = v => [...LOCATIONS, ...DB.plants.map(p => p.location).filter(Boolean)].find(l => l.toLowerCase() === v.toLowerCase()) || v;
+const climKey = p => !p.location ? '' : placeOf(p) === 'office' ? `Office · ${p.location}` : p.location;
 const roomKey = p => placeOf(p) === 'office' ? `Office · ${p.location || 'Office'}` : (p.location || 'No room');
 // shown only once there is at least one office plant, so the app stays simple for home-only users
 function placeBar() {
@@ -408,6 +438,37 @@ const saveUI = () => { try { localStorage.setItem('plants_ui', JSON.stringify(UI
 { // migrate Hebrew names from the earlier Hebrew build
   const LOC = { 'סלון': 'Living Room', 'מטבח': 'Kitchen', 'חדר שינה': 'Bedroom', 'מרפסת': 'Balcony', 'חדר עבודה': 'Office', 'אמבטיה': 'Bathroom', 'שירותים': 'Bathroom', 'מחסן': 'Storage' };
   DB.plants.forEach(p => { if (LOC[p.location]) p.location = LOC[p.location]; if (p.name === 'דיפנבכיה גדולה') p.name = 'Large Dieffenbachia'; if (p.name === "Amazonian Elephant's Ear 'Polly'") p.name = "Amazonian Elephant's Ear 'Polly' (1)"; });
+}
+
+// one-time: merge room spellings ("kitchen" = "Kitchen") and give office rooms their own climate setting
+function migrateRooms() {
+  if (DB.meta.roomsV2) return;
+  const seen = [...LOCATIONS];
+  DB.plants.forEach(p => {
+    if (!p.location) return;
+    const same = seen.find(l => l.toLowerCase() === p.location.toLowerCase());
+    if (!same) seen.push(p.location);
+    else if (same !== p.location) { if (DB.rooms[p.location] && !DB.rooms[same]) DB.rooms[same] = DB.rooms[p.location]; p.location = same; }
+    if (placeOf(p) === 'office' && DB.rooms[p.location] && !DB.rooms[climKey(p)]) DB.rooms[climKey(p)] = { ...DB.rooms[p.location] };
+  });
+  DB.meta.roomsV2 = true;
+}
+migrateRooms();
+
+// a backup file is checked before it replaces anything; small problems are repaired, broken files are refused
+function cleanBackup(data) {
+  const obj = x => x && typeof x === 'object' && !Array.isArray(x), date = d => /^\d{4}-\d{2}-\d{2}$/.test(d);
+  if (!obj(data) || !Array.isArray(data.plants) || !Array.isArray(data.log) || !data.log.every(obj)) return null;
+  for (const p of data.plants) {
+    if (!obj(p) || !/^[\w-]+$/.test(p.id) || typeof p.name !== 'string' || !obj(p.tasks)) return null;
+    if (!Object.entries(p.tasks).every(([k, t]) => Object.hasOwn(TASKS, k) && obj(t) && date(t.last))) return null;
+    if (!Object.hasOwn(SPECIES, p.species)) p.species = 'other';
+    if (typeof p.location !== 'string') p.location = '';
+    if (p.photo !== IDB && !/^data:image\/[\w+.-]+;base64,[A-Za-z0-9+\/=]*$/.test(p.photo)) p.photo = null;
+    const o = obj(p.opts) ? p.opts : (p.opts = {});
+    [['pot', POT], ['light', LIGHT], ['mat', MAT], ['soil', SOIL]].forEach(([k, m]) => { if (k in o && !Object.hasOwn(m, o[k])) delete o[k]; });
+  }
+  return data;
 }
 
 /* ---------- state / render ---------- */
@@ -425,7 +486,7 @@ function render() {
   $('#app').classList.toggle('enter', enter); enter = false;
   $('#app').innerHTML = fn() + (top ? `<div class="build">Last updated ${BUILD} (Israel time) · v${VERSION}</div>` : '');
 }
-const thumb = (p, cls = 'thumb') => p.photo ? `<img class="${cls}" src="${p.photo}" alt="">` : `<span class="${cls}">${(SPECIES[p.species] || SPECIES.other).e}</span>`;
+const thumb = (p, cls = 'thumb') => p.photo && p.photo !== IDB ? `<img class="${cls}" src="${p.photo}" alt="">` : `<span class="${cls}">${(SPECIES[p.species] || SPECIES.other).e}</span>`;
 
 function vToday() {
   const items = [];
@@ -441,7 +502,7 @@ function vToday() {
     ${snz ? `<button class="snz" data-act="snooze" data-p="${x.p.id}" data-k="${x.k}" aria-label="Snooze">${svg('clock')}</button>` : ''}
     <button class="ok" data-act="${x.feed ? 'donefeed' : 'done'}" data-p="${x.p.id}" data-k="${x.k}" aria-label="Done">${svg('check')}</button></div>`;
   let h = `<h1>Today</h1><div class="sub" style="margin:-10px 0 12px">${SEASONS[season()]} · ${shortDate(today())}</div>${placeBar()}`;
-  if (!DB.plants.length) return h + `<div class="empty"><div class="art">${svg('plant')}</div><p><b>No plants yet</b><br>Add your first plant to start tracking its watering and care.</p><button class="secondary" data-act="new">Add a plant</button><br><br><button class="secondary" data-act="seed">Import my plants (${MINE.length})</button></div>`;
+  if (!DB.plants.length) return h + `<div class="empty"><div class="art">${svg('plant')}</div><p><b>No plants yet</b><br>Add your first plant to start tracking its watering and care.</p><button class="secondary" data-act="new">Add a plant</button></div>`;
   const byTask = {}; now.forEach(x => byTask[x.k] = (byTask[x.k] || 0) + 1);
   const todayTxt = now.length ? Object.entries(byTask).map(([k, n]) => `${TASKS[k].l} ×${n}`).join(', ') : 'Nothing';
   h += reviewCard();
@@ -488,6 +549,8 @@ function histText(e) {
   if (e.type === 'done') return `${t.i || ''} ${t.d || 'Done'}${e.daysLate > 0 ? ` (${days(e.daysLate)} late)` : e.daysLate < 0 ? ` (${days(-e.daysLate)} early)` : ''}`;
   if (e.type === 'snooze') return `${svg('clock')} ${t.l || ''} snoozed ${days(e.days)}${e.reason ? ` · ${e.reason}` : ''}`;
   if (e.type === 'interval') return `${svg('repeat')} ${t.l || ''}: ${e.from || '-'} → ${e.to ?? 'recommended'} days`;
+  if (e.type === 'move') return `${svg('repeat')} Moved: ${esc(e.from || 'no room')} → ${esc(e.to || 'no room')}`;
+  if (e.type === 'species') return `${svg('repeat')} Type: ${esc(SPECIES[e.from]?.n || e.from)} → ${esc(SPECIES[e.to]?.n || e.to)}`;
   if (e.type === 'task_add') return `${svg('plus')} Added ${t.l}`;
   if (e.type === 'task_remove') return `${svg('minus')} Removed ${t.l}`;
   return '';
@@ -497,7 +560,7 @@ function vPlant() {
   const p = plant(view.id); if (!p) return vToday();
   const sp = SPECIES[p.species] || SPECIES.other;
   let h = `<div class="topbar"><button class="icon-btn" data-act="back" aria-label="Back">${svg('back')}</button><h1><bdi>${esc(p.name)}</bdi></h1><button class="icon-btn" data-act="edit" data-p="${p.id}" aria-label="Edit">${svg('pencil')}</button></div>`;
-  h += p.photo ? `<img class="hero" src="${p.photo}" alt="">` : `<div class="hero">${sp.e}</div>`;
+  h += p.photo && p.photo !== IDB ? `<img class="hero" src="${p.photo}" alt="">` : `<div class="hero">${sp.e}</div>`;
   h += `<div class="sub">${esc(sp.n)}${placeOf(p) === 'office' ? ' · Office' : ''}${p.location ? ' · ' + esc(p.location) : ''}</div>
     <div class="sub">${(o => `${nm(POT, o.pot)} pot · ${LIGHT[o.light][0]} · ${nm(MAT, o.mat)} pot · ${nm(SOIL, o.soil)} · ${o.drain ? 'Drainage holes' : 'No drainage holes'}`)(optsOf(p))}</div>`;
   Object.keys(p.tasks).forEach(k => {
@@ -527,7 +590,7 @@ function vForm() {
   const opt = (m, cur) => Object.entries(m).map(([k, v]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${v[0]}</option>`).join('');
   const locs = [...new Set([...LOCATIONS, ...DB.plants.map(x => x.location).filter(Boolean)])];
   return `<div class="topbar"><button class="icon-btn" data-act="back" aria-label="Back">${svg('back')}</button><h1>${p ? 'Edit plant' : 'New plant'}</h1></div>
-  <label class="photo-pick" for="photo" id="photolbl">${formPhoto ? `<img src="${formPhoto}" alt="">` : svg('camera') + ' Add photo'}</label>
+  <label class="photo-pick" for="photo" id="photolbl">${formPhoto && formPhoto !== IDB ? `<img src="${formPhoto}" alt="">` : svg('camera') + ' Add photo'}</label>
   <input type="file" id="photo" accept="image/*" hidden>
   <label>Name<input id="f-name" value="${esc(p?.name || '')}" placeholder="e.g. Living room pothos"></label>
   <div style="margin:14px 0 6px;font-size:13px;font-weight:500;color:var(--muted)">Where</div>
@@ -558,9 +621,7 @@ function vSettings() {
     <div class="btnrow"><input type="date" id="feed-start" value="${f.start}"><input type="date" id="feed-end" value="${f.end}"></div></div>`; })() : ''}
   <div class="card"><b>Calendar</b><p class="sub">Download your care schedule for the next 60 days and open the file to add it to your calendar. It's a snapshot, so export again after big changes.</p>
     <button class="secondary" data-act="exportics" style="width:100%">Export to calendar</button></div>
-  <div class="card"><b>My plants</b><p class="sub">Adds your ${MINE.length} plants with their rooms and last-watered dates. Plants already in the app are updated, not duplicated.</p>
-    <button class="secondary" data-act="seed" style="width:100%">Import my plants</button></div>
-  ${(rooms => rooms.length ? `<div class="card"><b>Rooms</b><p class="sub">Leave everything on "Normal" unless a room is clearly different (a hot sunny room, a humid bathroom, near a heater). It slightly adjusts watering.</p>${rooms.map(r => `<div class="room"><b><bdi>${esc(r)}</bdi></b><select class="room-sel" data-room="${esc(r)}">${Object.entries(CLIM).map(([k, v]) => `<option value="${k}" ${((DB.rooms || {})[r] || {}).c === k || (!((DB.rooms || {})[r] || {}).c && k === 'n') ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></div>`).join('')}</div>` : '')([...new Set(DB.plants.map(p => p.location).filter(Boolean))])}
+  ${(rooms => rooms.length ? `<div class="card"><b>Rooms</b><p class="sub">Leave everything on "Normal" unless a room is clearly different (a hot sunny room, a humid bathroom, near a heater). It slightly adjusts watering.</p>${rooms.map(r => `<div class="room"><b><bdi>${esc(r)}</bdi></b><select class="room-sel" data-room="${esc(r)}">${Object.entries(CLIM).map(([k, v]) => `<option value="${k}" ${((DB.rooms || {})[r] || {}).c === k || (!((DB.rooms || {})[r] || {}).c && k === 'n') ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></div>`).join('')}</div>` : '')([...new Set(DB.plants.map(climKey).filter(Boolean))])}
   <div class="card"><b>Backup</b><p class="sub">Your plants and history live only on this phone. Export a backup now and then so you can restore them if you switch phones or clear your browser.</p>
     <div class="btnrow"><button class="secondary" data-act="exportall">Export backup</button><button class="secondary" data-act="importall">Restore from backup</button></div></div>
   <div class="card"><b>Season: ${SEASONS[season()]}</b><p class="sub">Recommended schedules follow the season automatically. You can set your own schedule for any plant.</p></div>
@@ -733,32 +794,6 @@ function icsText() {
   L.push('END:VCALENDAR'); return L.join('\r\n');
 }
 const readOpts = () => ({ pot: $('#f-pot').value, light: $('#f-light').value, mat: $('#f-mat').value, soil: $('#f-soil').value, drain: $('#f-drain').checked });
-const MINE = [
-  ['Alocasia zabarina', 'alocasia', 'Kitchen', 5], ["Amazonian Elephant's Ear 'Polly' (1)", 'alocasia', 'Kitchen', 9], ["Amazonian Elephant's Ear 'Polly' (2)", 'alocasia', 'Kitchen', 3],
-  ['Arrowhead', 'arrowhead', 'Kitchen', 9], ["Arrowhead 'Pink Allusion'", 'arrowhead', 'Kitchen', 5], ['Golden Pothos', 'pothos', 'Bedroom', 9],
-  ["Pothos 'N'joy'", 'pothos', 'Kitchen', 5], ['Satin Pothos', 'pothos', 'Kitchen', 3], ['Jade Plant', 'jade', 'Kitchen', 3],
-  ['Monstera', 'monstera', 'Kitchen', 9], ['Monstera adansonii ssp laniata', 'monstera', 'Kitchen', 15],
-  ['Avocado', 'avocado', 'Living Room', 5], ['Peace Lily', 'spathi', 'Kitchen', 15], ['Porcelain Flower', 'hoya', 'Living Room', 9],
-  ['Rattlesnake Plant', 'calathea', 'Living Room', 15], ['Rubber Plant', 'ficus', 'Living Room', 15], ['Zz Plant', 'zz', 'Balcony', 25],
-  ["Candelabra spurge 'Cristata'", 'euphorbia', 'Balcony', 5], ['Elephant Bush bonsai', 'portulacaria', 'Balcony', 5],
-  ["Snake Plant 'Laurentii'", 'snake', 'Bedroom', 19], ['Kentia palm', 'kentia', 'Kitchen', 3], ['Large Dieffenbachia', 'dieffenbachia', 'Kitchen', 5]
-];
-function seedMine() {
-  const nowd = today(); let n = 0;
-  MINE.forEach(([name, species, location, ago]) => {
-    const last = addDays(nowd, -ago), mk = d => ({ last: d, manual: null, snoozeUntil: null, snoozes: 0 });
-    const ex = DB.plants.find(p => p.name === name);
-    if (ex) { // already added: correct the location and the watering date (unless there is real care history)
-      if (DB.log.some(e => e.type === 'done' && e.pid === ex.id)) return;
-      ex.location = location;
-      if (ex.tasks.water) ex.tasks.water.last = last;
-      return;
-    }
-    const p = { id: uid(), name, species, location, photo: null, notes: '', created: nowd, opts: {}, tasks: { water: mk(last), fertilize: mk(nowd) } };
-    DB.plants.push(p); addLog({ type: 'add', pid: p.id, plant: name, species, date: nowd, seed: true }); n++;
-  });
-  save(); return n;
-}
 function resizePhoto(file) {
   return new Promise(res => {
     const img = new Image(), url = URL.createObjectURL(file);
@@ -856,7 +891,7 @@ document.addEventListener('click', async e => {
   }
   else if (a === 'saveplant') {
     const name = $('#f-name').value.trim(); if (!name) { $('#f-name').focus(); return; }
-    const species = $('#f-species').value, location = $('#f-loc').value.trim();
+    const species = $('#f-species').value, location = roomName($('#f-loc').value.trim());
     if (view.id === 'new') {
       const last = $('#f-last').value || today(), nowd = today();
       const p = { id: uid(), name, species, location, place: formPlace, photo: formPhoto, notes: '', created: nowd, opts: readOpts(),
@@ -864,25 +899,24 @@ document.addEventListener('click', async e => {
       DB.plants.push(p); addLog({ type: 'add', pid: p.id, plant: name, species, date: nowd });
       save(); go({ name: 'plant', id: p.id, from: 'plants' });
     } else {
-      const pl = plant(view.id), before = optsOf(pl), after = readOpts();
+      const pl = plant(view.id), before = optsOf(pl), after = readOpts(), was = { species: pl.species, room: climKey(pl) };
       Object.assign(pl, { name, species, location, place: formPlace, photo: formPhoto, opts: after });
       if (JSON.stringify(before) !== JSON.stringify(after)) addLog({ type: 'opts', pid: pl.id, plant: name, species, date: today(), from: before, to: after });
+      if (was.room !== climKey(pl)) addLog({ type: 'move', pid: pl.id, plant: name, species, date: today(), from: was.room, to: climKey(pl) });
+      if (was.species !== species) addLog({ type: 'species', pid: pl.id, plant: name, species, date: today(), from: was.species, to: species });
       save(); go({ name: 'plant', id: view.id, from: 'plants' });
     }
   }
   else if (a === 'delplant') {
     const p = plant(d.p);
     if (await ask({ title: `Delete ${p.name}?`, body: 'This can\'t be undone. Past care stays in the exported log.', ok: 'Delete plant', cancel: 'Keep plant', danger: true })) {
-      DB.plants = DB.plants.filter(x => x.id !== p.id); addLog({ type: 'delete', pid: p.id, plant: p.name, date: today() }); save(); go({ name: 'plants' });
+      DB.plants = DB.plants.filter(x => x.id !== p.id); stored.delete(p.id); photoTx('readwrite', s => s.delete(p.id)).catch(() => {}); addLog({ type: 'delete', pid: p.id, plant: p.name, date: today() }); save(); go({ name: 'plants' });
     }
   }
   else if (a === 'exportlog') {
     shareJSON(`plants-log-${today()}.json`, { exportedAt: new Date().toISOString(), season: season(), house: houseMult(), rooms: DB.rooms || {},
-      plants: DB.plants.map(p => ({ id: p.id, name: p.name, species: p.species, location: p.location, created: p.created, place: placeOf(p), location_climate: (DB.rooms || {})[p.location] || null, opts: optsOf(p), last: Object.fromEntries(Object.entries(p.tasks).map(([k, t]) => [k, t.last])),
+      plants: DB.plants.map(p => ({ id: p.id, name: p.name, species: p.species, location: p.location, created: p.created, place: placeOf(p), location_climate: (DB.rooms || {})[climKey(p)] || null, opts: optsOf(p), last: Object.fromEntries(Object.entries(p.tasks).map(([k, t]) => [k, t.last])),
         tasks: Object.fromEntries(Object.entries(p.tasks).map(([k, t]) => [k, { manual: t.manual, recommended: recInterval(p, k) }])) })), log: DB.log });
-  }
-  else if (a === 'seed') {
-    if (await ask({ title: 'Import your plants?', body: `Adds ${MINE.length} plants with their rooms and last-watered dates. Plants already in the app are updated, unless you've logged care for them here.`, ok: 'Import plants', cancel: 'Not now' })) { seedMine(); go({ name: 'plants' }); }
   }
   else if (a === 'reload') {
     (async () => {
@@ -966,15 +1000,20 @@ document.addEventListener('change', async e => {
     const p = plant(el.dataset.p); if (p) { p.notes = el.value; save(); }
   } else if (el.id === 'importfile' && el.files[0]) {
     try {
-      const data = JSON.parse(await el.files[0].text());
-      if (!Array.isArray(data.plants) || !Array.isArray(data.log)) throw 0;
-      if (await ask({ title: 'Restore this backup?', body: 'It replaces everything currently in the app.', ok: 'Restore', cancel: 'Keep current data', danger: true })) { DB = data; normalizeDB(); save(); go({ name: 'today' }); }
+      const data = cleanBackup(JSON.parse(await el.files[0].text()));
+      if (!data) throw 0;
+      if (await ask({ title: 'Restore this backup?', body: 'It replaces everything currently in the app.', ok: 'Restore', cancel: 'Keep current data', danger: true })) { DB = data; normalizeDB(); migrateRooms(); stored.clear(); await loadPhotos(); save(); go({ name: 'today' }); }
     } catch (x) { notice('Couldn\'t restore', 'That file isn\'t a backup from this app.'); }
     el.value = '';
   }
 });
 
-render();
+// show the app once photos are read; never wait more than 2 seconds
+const photosReady = loadPhotos();
+Promise.race([photosReady, new Promise(res => setTimeout(res, 2000))]).then(() => {
+  render(); save(); // save() also moves photos from the old storage into IndexedDB
+  photosReady.then(() => { if (view.name !== 'form') render(); });
+});
 // tell the user when a newer version is live, and let them switch in one tap
 let lastCheck = 0;
 async function checkForUpdate() {
