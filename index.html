@@ -351,6 +351,11 @@ function feedInfo(p, f) {
   const w = info(p, 'water'); if (!w.due) return null;
   let d = w.due; // an overdue watering will happen now, so the next ones follow from today
   if (today() < f.start) { if (d < today()) d = today(); while (d < f.start) d = addDays(d, w.interval); } else if (d < f.start) d = f.start;
+  const snz = p.tasks.fertilize.snoozeUntil;
+  if (snz > today() && d < snz) {
+    while (d < snz) d = addDays(d, w.interval);
+    if (d > f.end) d = snz; // no watering left in the window: keep the feed rather than drop it
+  }
   if (d > f.end) return null;
   return { interval: p.tasks.fertilize.manual || 60, rec: 60, base: d, due: placeOf(p) === 'office' ? rollOffice(d) : d, dueRaw: d, manual: false, feed: true };
 }
@@ -374,8 +379,8 @@ function when(due) {
 }
 
 /* ---------- storage ---------- */
-const VERSION = '2026-11-21.a';
-const BUILD = '21/11/2026 23:22'; // update on every deploy
+const VERSION = '2026-12-24.a';
+const BUILD = '25/12/2026 01:26'; // update on every deploy
 const KEY = 'plants_v1';
 let DB = { v: 1, plants: [], log: [] };
 try { const raw = localStorage.getItem(KEY); if (raw) DB = JSON.parse(raw); } catch (e) {}
@@ -505,7 +510,7 @@ function vPlant() {
       ${k === 'water' && !i.manual && factors(p).length ? `<div class="sub" style="margin-top:2px">Base ${baseRec(p, k)} days${factors(p).map(([l, m]) => ` · ${l} ×${m}`).join('')} → ${i.rec}</div>` : ''}
       ${w ? `<div class="sub ${w.late ? 'late' : ''}" style="margin-top:2px">Next: ${w.txt} (${shortDate(i.due)})${i.dueRaw !== i.due ? ` · office closed on ${parse(i.dueRaw).toLocaleDateString('en-GB', { weekday: 'long' })}` : ''}</div>` : ''}
       ${sugHtml(p, k)}
-      <div class="task-btns"><button class="secondary" data-act="snooze" data-p="${p.id}" data-k="${k}">${svg('clock')} Snooze</button><button class="primary" style="margin:0;padding:9px" data-act="${k === 'water' && feedPending(p) ? 'donefeed' : 'done'}" data-p="${p.id}" data-k="${k}">${svg('check')} ${k === 'water' && feedPending(p) ? 'Water + fertilize' : T.d}</button></div>${k === 'water' && feedPending(p) ? `<div class="sub" style="text-align:center;margin-top:10px"><button data-act="done" data-p="${p.id}" data-k="water" style="text-decoration:underline">Water only</button></div>` : ''}</div>`;
+      <div class="task-btns">${i.due ? `<button class="secondary" data-act="snooze" data-p="${p.id}" data-k="${k}">${svg('clock')} Snooze</button>` : ''}<button class="primary" style="margin:0;padding:9px" data-act="${k === 'water' && feedPending(p) ? 'donefeed' : 'done'}" data-p="${p.id}" data-k="${k}">${svg('check')} ${k === 'water' && feedPending(p) ? 'Water + fertilize' : T.d}</button></div>${k === 'water' && feedPending(p) ? `<div class="sub" style="text-align:center;margin-top:10px"><button data-act="done" data-p="${p.id}" data-k="water" style="text-decoration:underline">Water only</button></div>` : ''}</div>`;
   });
   h += careCard(p);
   const missing = Object.keys(TASKS).filter(k => !p.tasks[k]);
@@ -587,7 +592,7 @@ function applyDone(pid, k, on = today()) { // `on` = the day the care actually h
   const p = plant(pid), t = p.tasks[k], i = info(p, k), prev = { ...t };
   addLog({ type: 'done', pid, plant: p.name, species: p.species, task: k, date: on, planned: i.base, due: i.due,
     daysLate: i.base ? diff(placeOf(p) === 'office' ? rollOffice(i.base) : i.base, on) : null, interval: i.interval, manual: i.manual, snoozes: t.snoozes || 0, prevLast: prev.last, prevSnoozeUntil: prev.snoozeUntil || null, prevSnoozes: prev.snoozes || 0, ...(on !== today() ? { loggedOn: today() } : {}) });
-  t.last = on; t.snoozeUntil = null; t.snoozes = 0; t.dismissed = null;
+  t.last = on; t.snoozeUntil = null; t.snoozes = 0;
   return { pid, k, prev };
 }
 function doDone(pid, k, on = today()) {
@@ -744,8 +749,9 @@ function seedMine() {
     const last = addDays(nowd, -ago), mk = d => ({ last: d, manual: null, snoozeUntil: null, snoozes: 0 });
     const ex = DB.plants.find(p => p.name === name);
     if (ex) { // already added: correct the location and the watering date (unless there is real care history)
+      if (DB.log.some(e => e.type === 'done' && e.pid === ex.id)) return;
       ex.location = location;
-      if (ex.tasks.water && !DB.log.some(e => e.type === 'done' && e.pid === ex.id)) ex.tasks.water.last = last;
+      if (ex.tasks.water) ex.tasks.water.last = last;
       return;
     }
     const p = { id: uid(), name, species, location, photo: null, notes: '', created: nowd, opts: {}, tasks: { water: mk(last), fertilize: mk(nowd) } };
@@ -866,7 +872,7 @@ document.addEventListener('click', async e => {
   }
   else if (a === 'delplant') {
     const p = plant(d.p);
-    if (await ask({ title: `Delete ${p.name}?`, body: 'Its care history is deleted too. This can\'t be undone.', ok: 'Delete plant', cancel: 'Keep plant', danger: true })) {
+    if (await ask({ title: `Delete ${p.name}?`, body: 'This can\'t be undone. Past care stays in the exported log.', ok: 'Delete plant', cancel: 'Keep plant', danger: true })) {
       DB.plants = DB.plants.filter(x => x.id !== p.id); addLog({ type: 'delete', pid: p.id, plant: p.name, date: today() }); save(); go({ name: 'plants' });
     }
   }
