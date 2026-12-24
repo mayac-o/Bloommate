@@ -18,8 +18,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
 :root{
-  --bg:#f3f0e8;--card:#fbf9f4;--text:#22302a;--muted:#6f7a72;--line:rgba(34,48,42,.1);
-  --green:#3f6b4f;--green-d:#2c4d39;--green-soft:#e3ebdf;--on-green:#fff;--late:#b3502f;--late-soft:#f4e3da;
+  --bg:#f3f0e8;--card:#fbf9f4;--text:#22302a;--muted:#59645c;--line:rgba(34,48,42,.1);
+  --green:#3f6b4f;--green-d:#2c4d39;--green-soft:#e3ebdf;--on-green:#fff;--late:#a3441f;--late-soft:#f4e3da;
   --shadow:0 1px 2px rgba(44,77,57,.06),0 8px 20px -10px rgba(44,77,57,.22);
   --font-d:"Outfit",ui-rounded,"SF Pro Rounded",system-ui,sans-serif;
   --ease:cubic-bezier(.2,.8,.2,1);
@@ -72,7 +72,6 @@ label>input,label>select,label>textarea{margin-top:5px;font-size:16px;color:var(
 .empty .art .ti{width:40px;height:40px;stroke-width:1.5}
 .empty b{color:var(--text);font:600 18px var(--font-d);letter-spacing:-.01em}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
-.grid .pcard:nth-child(3n+2){margin-top:18px}
 .pcard{background:var(--card);border-radius:22px;box-shadow:var(--shadow);overflow:hidden;text-align:start;display:block;width:100%}
 .pcard .pic{width:100%;aspect-ratio:1;object-fit:cover;background:var(--green-soft);display:grid;place-items:center;font-size:48px}
 .pcard .meta{padding:10px 12px 12px}
@@ -379,8 +378,8 @@ function when(due) {
 }
 
 /* ---------- storage ---------- */
-const VERSION = '2026-12-25.a';
-const BUILD = '25/12/2026 01:50'; // update on every deploy
+const VERSION = '2026-12-25.b';
+const BUILD = '25/12/2026 01:53'; // update on every deploy
 const KEY = 'plants_v1';
 let DB = { v: 1, plants: [], log: [] };
 try { const raw = localStorage.getItem(KEY); if (raw) DB = JSON.parse(raw); } catch (e) {}
@@ -529,7 +528,7 @@ function vToday() {
   else {
     const groups = {}; soon.forEach(x => (groups[x.i.due] = groups[x.i.due] || []).push(x));
     h += Object.keys(groups).sort().map(d => { const g = groups[d], w = when(d);
-      return `<div class="card"><div class="task-head"><b style="font-size:17px">${w.txt}</b><span class="sub">${shortDate(d)}</span></div><div style="margin-top:8px">${g.map(x => row(x, false, false)).join('')}</div></div>`; }).join('');
+      return `<div class="roomhead"><b>${w.txt}</b><span class="sub">${shortDate(d)}</span></div>${g.map(x => row(x, false, false)).join('')}`; }).join('');
   }
   return h + tipCard();
 }
